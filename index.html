@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>Snake Arena Online</title>
+<style>
+body {
+    margin:0;
+    font-family:Arial;
+    background:#0d0d0d;
+    color:white;
+    text-align:center;
+    overflow:hidden;
+}
+
+#menu {
+    position:absolute;
+    width:100%;
+    top:40%;
+}
+
+button {
+    padding:15px 30px;
+    font-size:18px;
+    border:none;
+    border-radius:10px;
+    cursor:pointer;
+    background:#2ecc71;
+    color:white;
+}
+
+canvas { display:none; }
+</style>
+</head>
+
+<body>
+
+<div id="menu">
+    <h1>🐍 Snake Arena</h1>
+    <button onclick="startGame()">開始遊戲</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const WORLD = 2500;
+
+let gameStarted = false;
+let score = 0;
+let camera = {x:0,y:0};
+
+function rand(a,b){return Math.random()*(b-a)+a;}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+
+function color(){
+    return `hsl(${Math.random()*360},80%,60%)`;
+}
+
+class Snake {
+    constructor(x,y,isAI=false){
+        this.parts=[{x,y}];
+        this.vx=1;
+        this.vy=0;
+        this.len=15;
+        this.speed=2;
+        this.color=color();
+        this.isAI=isAI;
+
+        this.boosting=false;
+        this.cd=0;
+    }
+
+    update(){
+
+        // AI 攻擊 + 找食物
+        if(this.isAI){
+            let target = null;
+
+            if(dist(this.parts[0],player.parts[0])<200){
+                target = player.parts[0];
+            } else {
+                target = foods[0];
+            }
+
+            if(target){
+                let a = Math.atan2(target.y-this.parts[0].y,target.x-this.parts[0].x);
+                this.vx=Math.cos(a);
+                this.vy=Math.sin(a);
+            }
+        }
+
+        let sp=this.speed*(this.boosting?2:1);
+
+        let head={
+            x:this.parts[0].x+this.vx*sp,
+            y:this.parts[0].y+this.vy*sp
+        };
+
+        if(!this.isAI){
+            if(head.x<0||head.y<0||head.x>WORLD||head.y>WORLD){
+                resetPlayer();
+                return;
+            }
+        }
+
+        this.parts.unshift(head);
+        while(this.parts.length>this.len) this.parts.pop();
+
+        if(this.cd>0) this.cd--;
+    }
+
+    boost(){
+        if(this.cd<=0){
+            this.boosting=true;
+            this.cd=60;
+            setTimeout(()=>this.boosting=false,3000);
+        }
+    }
+
+    draw(){
+        for(let i=0;i<this.parts.length;i++){
+            let p=this.parts[i];
+            ctx.beginPath();
+            ctx.fillStyle=i==0?this.color:"#27ae60";
+            ctx.arc(p.x-camera.x,p.y-camera.y,8,0,Math.PI*2);
+            ctx.fill();
+        }
+    }
+}
+
+class Food{
+    constructor(x,y,s){
+        this.x=x;
+        this.y=y;
+        this.s=s;
+        this.v=s*2;
+    }
+    draw(){
+        ctx.beginPath();
+        ctx.fillStyle=this.s==1?"#2ecc71":this.s==2?"#3498db":"#f1c40f";
+        ctx.arc(this.x-camera.x,this.y-camera.y,5*this.s,0,Math.PI*2);
+        ctx.fill();
+    }
+}
+
+let player,ai=[],foods=[];
+
+function spawn(){
+    for(let i=0;i<100;i++){
+        foods.push(new Food(rand(0,WORLD),rand(0,WORLD),Math.ceil(rand(1,3))));
+    }
+}
+
+function resetPlayer(){
+    player.parts=[{x:1200,y:1200}];
+    player.len=15;
+    score=0;
+}
+
+function startGame(){
+    document.getElementById("menu").style.display="none";
+    canvas.style.display="block";
+    gameStarted=true;
+
+    player=new Snake(1200,1200,false);
+    ai=[];
+
+    for(let i=0;i<12;i++){
+        ai.push(new Snake(rand(0,WORLD),rand(0,WORLD),true));
+    }
+
+    spawn();
+    loop();
+}
+
+// 控制
+let last=0;
+document.addEventListener("mousedown",()=>{
+    let now=Date.now();
+    if(now-last<300) player.boost();
+    last=now;
+});
+
+document.addEventListener("mousemove",(e)=>{
+    let dx=e.clientX-window.innerWidth/2;
+    let dy=e.clientY-window.innerHeight/2;
+    let a=Math.atan2(dy,dx);
+    player.vx=Math.cos(a);
+    player.vy=Math.sin(a);
+});
+
+function update(){
+
+    player.update();
+    ai.forEach(a=>a.update());
+
+    for(let i=foods.length-1;i>=0;i--){
+        let f=foods[i];
+        if(dist(player.parts[0],f)<15){
+            player.len+=f.s*2;
+            score+=f.v;
+            foods.splice(i,1);
+        }
+    }
+
+    camera.x=player.parts[0].x-window.innerWidth/2;
+    camera.y=player.parts[0].y-window.innerHeight/2;
+}
+
+function draw(){
+    ctx.fillStyle="#111";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    foods.forEach(f=>f.draw());
+    player.draw();
+    ai.forEach(a=>a.draw());
+}
+
+function loop(){
+    if(!gameStarted) return;
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+</script>
+
+</body>
+</html>
